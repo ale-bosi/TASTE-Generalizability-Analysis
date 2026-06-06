@@ -1,0 +1,11 @@
+# TASTE Generalizability Analysis
+
+## Overview
+
+This repository contains the R code for a generalizability analysis of the TASTE trial, a registry-based randomized controlled trial nested in SWEDEHEART evaluating thrombus aspiration during primary PCI in patients with ST-elevation myocardial infarction (STEMI).
+
+The analysis extends intention-to-treat and per-protocol estimates from the TASTE trial to a broader target population of STEMI patients in Sweden, using inverse probability weighting and g-formula standardization.
+
+## Authors
+
+Alessandro Bosi, Conor J. MacDonald, Miguel A. Hernán, Anthony A. Matthews, Sarah Robertson, Ole Fröbert, Stefan James, Juho Härkönen, Anna B.C. Humphreys, David Erlinge, Bertil Lindahl, Tomas Jernberg, Maria Feychting, Anita Berglund, Issa Dahabreh, Camila Olarte Parra
