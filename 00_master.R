@@ -14,8 +14,8 @@
 #
 # Note:
 #   Raw data paths point to internal KI servers and are not publicly available.
-#   The analysis uses Swedish national health register data which are
-#   subject to data sharing restrictions.
+#   The analysis uses Swedish national health register data (SWEDEHEART, SCREAM,
+#   LISA) which are subject to data sharing restrictions.
 # =============================================================================
 
 # PACKAGES ---------------------------------------------------------------------

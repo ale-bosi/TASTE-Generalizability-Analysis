@@ -9,20 +9,18 @@
 #   a methodological illustration of coronary thrombus aspiration
 #
 # Purpose:
-#   Final data preparation before analysis. This script handles all remaining
-#   variable recoding, collapsing of rare factor levels, creation of analysis
-#   indicators, and expansion of the dataset to long format for discrete-time
-#   survival analysis.
+#   Final data preparation before analysis. Creates analysis-specific
+#   variables (treatment indicators, survival week, numeric outcome) and
+#   expands the dataset to long format for discrete-time survival analysis.
 #
 #   Steps:
 #     1. Define covariate list
-#     2. Recode angiography findings and previous procedures
-#     3. Check and collapse rare factor levels in trial subset
-#     4. Create analysis indicators (treatment, trial, survival week)
-#     5. Expand to weekly long format
+#     2. Create analysis indicators (treatment, trial, survival week)
+#     3. Expand to weekly long format
 #
 # Input:
-#   target_population   — dataset created in 04_cr_lisa.R
+#   target_population   — dataset created in 03_cr_eligibility.R and
+#                         extended in 04_cr_lisa.R
 #
 # Output:
 #   target_population   — fully prepared dataset (wide format)
@@ -53,129 +51,7 @@ covariates <- c(
 )
 
 # =============================================================================
-# STEP 2: Recode variables
-# =============================================================================
-
-# Recode angiography findings into interpretable categories
-target_population <- target_population %>%
-  mutate(
-    angiography.finding = case_when(
-      angiography.finding == 0 | angiography.finding == 9 ~ "Missing",
-      angiography.finding == 1                            ~ "Normal",
-      angiography.finding == 2                            ~ "1 vessel",
-      angiography.finding == 3                            ~ "2 vessels",
-      angiography.finding == 4                            ~ "3 vessels",
-      angiography.finding %in% c(5, 6, 7, 8)             ~ "Left main",
-      is.na(angiography.finding)                          ~ "Missing",
-      TRUE                                                ~ "Missing"
-    ),
-    angiography.finding = factor(angiography.finding,
-                                 levels = c("Normal", "1 vessel", "2 vessels",
-                                            "3 vessels", "Left main", "Missing"))
-  )
-
-# Recode unknown values to 'No' for previous procedures
-target_population <- target_population %>%
-  mutate(across(c(previous.CABG, previous.MI, previous.PCI),
-                ~ fct_explicit_na(.x, na_level = "Unknown"))) %>%
-  mutate(across(c(previous.CABG, previous.MI, previous.PCI),
-                ~ if_else((is.na(.x) | .x == "Unknown"), "No", as.character(.x)))) %>%
-  mutate(across(c(previous.CABG, previous.MI, previous.PCI),
-                ~ factor(.x, levels = c("No", "Yes"))))
-
-# =============================================================================
-# STEP 3: Check and collapse rare factor levels in trial subset
-# =============================================================================
-
-trial_data <- target_population %>% filter(enrol == "Randomised")
-
-# Check variable types
-cat("Checking variable types in covariates...\n")
-for (var in covariates) {
-  if (var %in% names(target_population)) {
-    cat(paste0(var, ": ", class(target_population[[var]])[1], "\n"))
-  } else {
-    cat(paste0("WARNING: Variable '", var, "' not found in dataset!\n"))
-  }
-}
-
-# Identify categorical variables
-cat_vars <- covariates[sapply(covariates, function(x) {
-  x %in% names(target_population) && is.factor(target_population[[x]])
-})]
-
-# Summarise rare levels (< 10 observations in trial)
-if (length(cat_vars) > 0) {
-  rare_levels_summary <- lapply(cat_vars, function(var) {
-    if (var %in% names(trial_data)) {
-      tbl <- table(trial_data[[var]], useNA = "ifany")
-      data.frame(variable = var, level = names(tbl),
-                 count = as.vector(tbl), stringsAsFactors = FALSE)
-    }
-  }) %>% bind_rows()
-  
-  rare_levels <- rare_levels_summary %>% filter(count < 10 & count > 0)
-  if (nrow(rare_levels) > 0) {
-    cat("\nRare levels found (< 10 observations in trial):\n")
-    print(rare_levels)
-  } else {
-    cat("\nNo rare levels found.\n")
-  }
-}
-
-# Collapse rare levels
-target_population <- target_population %>%
-  mutate(
-    # Collapse Normal and Missing into "1 vessel" for angiography
-    angiography.finding = fct_recode(angiography.finding,
-                                     `1 vessel` = "Normal",
-                                     `1 vessel` = "Missing")
-  ) %>%
-  mutate(across(
-    c(aspirine, bivalirudin, clopidogrel, glycoprotein.inhibitors,
-      heparine, low.heparine, prasugrel, thrombolysis, warfarine),
-    ~ forcats::fct_recode(.x, No = "Unknown")
-  ))
-
-# Handle rare levels in SES variables
-ses_vars_to_check <- c("birthcountry_cat", "region", "education_area",
-                       "education_length", "occupational_status")
-
-for (var in ses_vars_to_check) {
-  if (var %in% names(target_population) && is.factor(target_population[[var]])) {
-    trial_counts <- table(trial_data[[var]], useNA = "ifany")
-    rare          <- names(trial_counts)[trial_counts < 10 & trial_counts > 0]
-    
-    if (length(rare) > 0) {
-      cat(paste0("\nHandling rare levels in ", var, ": ", paste(rare, collapse = ", "), "\n"))
-      
-      if (var == "birthcountry_cat") {
-        target_population <- target_population %>%
-          mutate(birthcountry_cat = fct_collapse(birthcountry_cat,
-                                                 Other = rare[rare != "Missing"]))
-      }
-      if (var == "region") {
-        target_population <- target_population %>%
-          mutate(region = fct_collapse(region,
-                                       Missing = rare[rare != "Missing"]))
-      }
-    }
-  }
-}
-
-# Recode missing birth country to Sweden (reference category)
-target_population <- target_population %>%
-  mutate(birthcountry_cat = case_when(
-    birthcountry_cat == "Missing" ~ "Sweden",
-    TRUE ~ as.character(birthcountry_cat)
-  )) %>%
-  mutate(birthcountry_cat = factor(birthcountry_cat,
-                                   levels = c("Sweden", "Other Nordic countries",
-                                              "Europe excluding Nordics",
-                                              "North and South America", "Other")))
-
-# =============================================================================
-# STEP 4: Create analysis indicators
+# STEP 2: Create analysis indicators
 # =============================================================================
 
 target_population <- target_population %>%
@@ -201,7 +77,7 @@ target_population <- target_population %>%
   )
 
 # =============================================================================
-# STEP 5: Expand to weekly long format for discrete-time survival analysis
+# STEP 3: Expand to weekly long format for discrete-time survival analysis
 # =============================================================================
 
 target_population <- target_population %>%

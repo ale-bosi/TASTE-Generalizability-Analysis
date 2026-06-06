@@ -12,8 +12,9 @@
 #   Cleans and prepares the TASTE trial dataset from raw SAS files.
 #   Steps include: variable selection and renaming, creation of derived
 #   variables (BMI categories, medication indicators, lab complications),
-#   factor conversion, linkage with LopNr identifier, and exclusion of
-#   individuals with zero follow-up time or from non-Swedish centres.
+#   factor conversion, linkage with LopNr identifier, exclusion of
+#   individuals with zero follow-up time or from non-Swedish centres,
+#   and recoding of angiography findings and previous procedure variables.
 #
 # Input:
 #   taste.data      — raw TASTE trial data (SCAAR+)
@@ -183,3 +184,31 @@ taste <- taste %>%
     cat(sprintf("Dataset size: %d -> %d\n", n_before, nrow(result)))
     result
   }
+
+# Step 9: Recode clinical variables
+# Angiography findings into interpretable categories
+taste <- taste %>%
+  mutate(
+    angiography.finding = case_when(
+      angiography.finding == 0 | angiography.finding == 9 ~ "Missing",
+      angiography.finding == 1                            ~ "Normal",
+      angiography.finding == 2                            ~ "1 vessel",
+      angiography.finding == 3                            ~ "2 vessels",
+      angiography.finding == 4                            ~ "3 vessels",
+      angiography.finding %in% c(5, 6, 7, 8)             ~ "Left main",
+      is.na(angiography.finding)                          ~ "Missing",
+      TRUE                                                ~ "Missing"
+    ),
+    angiography.finding = factor(angiography.finding,
+                                 levels = c("Normal", "1 vessel", "2 vessels",
+                                            "3 vessels", "Left main", "Missing"))
+  )
+
+# Recode unknown values to 'No' for previous procedures
+taste <- taste %>%
+  mutate(across(c(previous.CABG, previous.MI, previous.PCI),
+                ~ fct_explicit_na(.x, na_level = "Unknown"))) %>%
+  mutate(across(c(previous.CABG, previous.MI, previous.PCI),
+                ~ if_else((is.na(.x) | .x == "Unknown"), "No", as.character(.x)))) %>%
+  mutate(across(c(previous.CABG, previous.MI, previous.PCI),
+                ~ factor(.x, levels = c("No", "Yes"))))
